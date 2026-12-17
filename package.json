@@ -1,0 +1,52 @@
+{
+  "name": "liquid-glass-gl",
+  "version": "1.0.0",
+  "description": "Zero-dependency WebGL2 optical Liquid Glass refraction, chromatic dispersion, and spring-physics UI controls for the web.",
+  "type": "module",
+  "main": "./dist/liquid-glass.esm.min.js",
+  "module": "./dist/liquid-glass.esm.min.js",
+  "types": "./types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./types/index.d.ts",
+      "import": "./dist/liquid-glass.esm.min.js",
+      "default": "./dist/liquid-glass.esm.min.js"
+    },
+    "./umd": "./dist/liquid-glass.umd.min.js",
+    "./src": "./src/liquid-glass.js"
+  },
+  "files": [
+    "src",
+    "dist",
+    "types",
+    "examples",
+    "llms.txt",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "liquid-glass",
+    "webgl2",
+    "refraction",
+    "chromatic-dispersion",
+    "spring-physics",
+    "ios",
+    "ui",
+    "shader",
+    "glassmorphism",
+    "zero-dependency"
+  ],
+  "license": "MIT",
+  "homepage": "https://whiteteebhf.github.io/liquid-glass-gl/demo/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/whiteteebhf/liquid-glass-gl.git"
+  },
+  "bugs": {
+    "url": "https://github.com/whiteteebhf/liquid-glass-gl/issues"
+  },
+  "scripts": {
+    "build": "python3 scripts/build.py",
+    "dev": "python3 -m http.server 4173"
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+dist/.tmp-*
+media/.proof/
+media/.hype-*/
+__pycache__/
+*.pyc
+*.log

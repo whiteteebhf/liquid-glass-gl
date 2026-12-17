@@ -1,0 +1,66 @@
+# liquid-glass-gl — AI Coding Agent Integration Guide (llms.txt)
+
+> Drop-in guide for AI agents (Claude, Codex, Gemini, Cursor) integrating `liquid-glass-gl` into any web interface.
+
+## What this library is
+`liquid-glass-gl` is a zero-dependency WebGL2 optical glass & spring-physics navigation/tab bar (`9.7 KiB` brotli / `10.8 KiB` gzip). It renders dual-depth Snell refraction (`n=1.46` plate, `n=1.49` lens), 7-tap cone RGB dispersion, Schlick Fresnel specular rims, and velocity stretch-and-squish across Safari, iOS, Chrome, and Firefox—with automatic DOM click/keyboard fallback if WebGL2 is unavailable.
+
+## Files to import
+- Package root (recommended for Vite, Next.js, Astro, Rollup, Webpack): `import createLiquidGlass from 'liquid-glass-gl'`
+- Local ESM file (no bundler): `dist/liquid-glass.esm.min.js` (or `src/liquid-glass.js`)
+- Global `<script>` / UMD bundle: `dist/liquid-glass.umd.min.js` (`window.createLiquidGlass`)
+- TypeScript definitions: `types/index.d.ts`
+
+## Core mental model (read before wiring up)
+1. **WebGL2 requires an owned media `source` (`<img>`, `<video>`, or `<canvas>`).** Browsers do not allow WebGL shaders to sample arbitrary live HTML DOM elements behind a canvas. Point `source` at the background `<img>`, `<video>`, or `<canvas>` behind the bar. Passing an unloaded `<img>` waits automatically for `load`; passing `null` clears back to a neutral dark placeholder.
+2. **Use `transparent: true, syncRect: true` for floating navbars.** This makes everything outside the glass pill + shadow transparent, sets `touch-action: pan-y` so vertical page scrolling still works on mobile, and locks WebGL UVs to the centered `object-fit: cover` geometry of `source` (observing both `nav` and `source` resizes and scroll containers).
+3. **Keep 1–2 active instances per page.** Mobile Safari caps total WebGL contexts per tab (~8–16). Use Liquid Glass for signature navigation bars or hero docks, not repeating list/table pills.
+4. **Match container aspect ratio to `instance.dimensions`.** Either set CSS `aspect-ratio` (`1316 / 254` for 4 icon tabs + companion orb) or assign `el.style.aspectRatio = glass.dimensions.width + ' / ' + glass.dimensions.height` immediately after calling `createLiquidGlass` so icons and circles never stretch.
+5. **Direct tab children must be `<button>`, `<a>`, or `[role="tab"]`** (or pass `tabs: HTMLElement[]` explicitly). Put sibling overlays/toasts outside the container.
+6. **Always call `glass.destroy()` on unmount** (mandatory in React/Next.js StrictMode and client-side routing to release GPU textures, listeners, attributes, and the WebGL context).
+
+## Integration patterns
+
+### Pattern A: Floating text navbar over a hero `<video>` or `<img>`
+```js
+import createLiquidGlass from 'liquid-glass-gl';
+
+const glass = createLiquidGlass(navEl, {
+  source: heroVideoEl,        // <img>, <video>, or <canvas> with crossOrigin="anonymous" if cross-origin
+  transparent: true,          // alpha outside the capsule + cast shadow
+  syncRect: true,             // aligns refraction UVs to centered object-fit: cover in viewport coords
+  textLabels: true,           // 2x supersampled text labels from each tab's textContent
+  hoverSlide: true,           // subtle lens lift preview on desktop mouse hover
+  mode: 'dark',               // 'dark' | 'light'
+  accent: [0.22, 0.78, 0.44], // optional active RGB accent in [0..1]
+  font: '600 54px "Inter", -apple-system, sans-serif',
+  onSelect(index, el) { /* route or scroll */ },
+  onUnsupported(err) { /* optional fallback hook; native buttons/links remain interactive */ },
+});
+
+navEl.style.aspectRatio = `${glass.dimensions.width} / ${glass.dimensions.height}`;
+document.fonts?.ready.then(() => glass.refreshAtlas());
+```
+
+### Pattern B: iOS-style icon tab bar + optional floating round action button
+```js
+const glass = createLiquidGlass(navEl, {
+  source: backdropCanvasOrImage,
+  actionButton: composeBtnEl, // optional circular glass orb on the right
+  mode: 'dark',               // switch to 'light' over bright backgrounds
+  onSelect(index) { /* switch view */ },
+  onAction() { /* open composer / primary action */ },
+});
+```
+- Supported inline SVG subset: `<path>`, `<circle>`, `<rect>`, `<line>`, `<polyline>`, `<polygon>` with `viewBox`, `fill`, `stroke`, `stroke-width`.
+- Optional dual icons: include a second `<svg data-active-icon>` inside a tab button for a filled active state, and mark punched-out inner cutouts with `data-cut`.
+
+### Pattern C: React / Next.js (`'use client'`)
+See `examples/react-tabs.tsx` for a StrictMode-safe component with `useEffect`, tab identity/label updates, `refreshAtlas()`, `setSource()`, and `destroy()`.
+
+## Common pitfalls & fixes
+- **Cross-origin image/video (`SecurityError` on `texImage2D`):** Set `crossOrigin="anonymous"` on `<img>`/`<video>` before setting `src`, and serve over HTTP (not `file://`).
+- **Custom web fonts look like fallback font inside `textLabels`:** Call `glass.refreshAtlas()` inside `document.fonts.ready.then(...)`.
+- **Standard links (`<a href>`):** Genuine clicks and modifier-clicks preserve native browser navigation; releasing an actual horizontal drag suppresses accidental navigation.
+- **Switching backdrop dynamically:** Call `glass.setSource(newElement, { mode: 'light' | 'dark' })` rather than destroying and recreating the instance. Construction-only options (`tabs`, `actionButton`, `textLabels`, `pitch`, `fixedSize`) require `destroy()` + recreate.
+- **Reduced motion:** Automatically respects `(prefers-reduced-motion: reduce)` across taps, silent selections, and hover previews.

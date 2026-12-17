@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><title>liquid-glass-gl / Framed 4:5 Showcase Capture</title
+  ><link rel="icon" href="data:," />
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #09090c;
+      font-family:
+        -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', sans-serif;
+    }
+    #demo {
+      position: absolute;
+      left: 1400px;
+      top: 0;
+      width: 1200px;
+      height: 900px;
+      border: 0;
+    }
+    #card-wrap {
+      position: absolute;
+      left: 48px;
+      top: 370px;
+      width: 984px;
+      height: 580px;
+      border-radius: 40px;
+      overflow: hidden;
+    }
+    #card-bg {
+      position: absolute;
+      inset: 0;
+      width: 984px;
+      height: 580px;
+      display: block;
+    }
+    #rig {
+      position: absolute;
+      left: 0;
+      top: 195px;
+      width: 984px;
+      height: 190px;
+    }
+    #rig button {
+      visibility: hidden;
+    }
+    #out {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1080px;
+      height: 1350px;
+      display: block;
+    }
+  </style>
+  <iframe id="demo" src="../demo/index.html" title="Unmodified interactive showcase"></iframe>
+  <div id="card-wrap"><canvas id="card-bg" width="1316" height="776"></canvas></div>
+  <canvas id="out" width="1080" height="1350"></canvas>
+  <script type="module">
+    import createLiquidGlass from '../src/liquid-glass.js';
+    const W = 1080,
+      H = 1350,
+      FPS = 60,
+      COUNT = 1200,
+      CARD_X = 48,
+      CARD_Y = 370,
+      CARD_W = 984,
+      CARD_H = 580,
+      CARD_R = 40,
+      BAR_TOP = 195,
+      BG_W = 1316,
+      BG_H = 776;
+    const cardWrap = document.querySelector('#card-wrap'),
+      cardBg = document.querySelector('#card-bg');
+    const cardGL = cardBg.getContext('webgl2', {
+      alpha: false,
+      antialias: false,
+      depth: false,
+      powerPreference: 'high-performance',
+      preserveDrawingBuffer: true,
+    });
+    const ctx = document
+      .querySelector('#out')
+      .getContext('2d', { willReadFrequently: true, alpha: false });
+    const nextFrame = () => new Promise((r) => requestAnimationFrame(r)),
+      mix = (a, b, t) => a + (b - a) * t,
+      clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+    const ease = (a, b, t) => {
+      const u = clamp((t - a) / (b - a));
+      return u * u * (3 - 2 * u);
+    };
+    const poses = [],
+      presets = {},
+      forestCache = new Map();
+    let rig,
+      film,
+      bgProg,
+      hasForest = false,
+      forestFrames = 0,
+      forestFps = 24,
+      layoutMode = 'a',
+      themeMode = 'dark',
+      subtitleText = 'Open-source WebGL2  ·  9.7 KB  ·  Zero dependencies',
+      footerText = 'Safari  ·  iOS  ·  Chrome  ·  Firefox',
+      repoText = 'liquid-glass-gl',
+      forestTexA,
+      forestTexB,
+      forestIdxA = -1,
+      forestIdxB = -1;
+
+    const waitForReady = async (check, label, ms = 10000) => {
+      const end = performance.now() + ms;
+      while (!check()) {
+        if (performance.now() > end) throw new Error(`Timed out waiting for ${label}`);
+        await nextFrame();
+      }
+    };
+    const getForestFrame = async (idx) => {
+      idx = ((idx % forestFrames) + forestFrames) % forestFrames;
+      if (forestCache.has(idx)) return forestCache.get(idx);
+      const img = await new Promise((res, rej) =>
+        Object.assign(new Image(), {
+          onload() {
+            res(this);
+          },
+          onerror: rej,
+          src: `https://glass.invalid/forest/${String(idx).padStart(4, '0')}.jpg`,
+        }),
+      );
+      forestCache.set(idx, img);
+      if (forestCache.size > 18) forestCache.delete(forestCache.keys().next().value);
+      return img;
+    };
+
+    async function choreograph() {
+      const engine = createLiquidGlass(rig, {
+        actionButton: rig.querySelector('#compose'),
+        fixedSize: [128, 25],
+      });
+      await waitForReady(() => engine.ready, 'choreograph');
+      const r = rig.getBoundingClientRect();
+      const finger = (type, x, dy = 0) =>
+        rig.dispatchEvent(
+          new PointerEvent('pointer' + type, {
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true,
+            buttons: type === 'up' ? 0 : 1,
+            button: 0,
+            bubbles: true,
+            clientX: r.left + (x * r.width) / 1316,
+            clientY: r.top + ((126 + dy) * r.height) / 254,
+          }),
+        );
+      const clicks = [
+        [0.6, 0.67, 875],
+        [2.35, 2.42, 239],
+        [9.55, 9.62, 875],
+        [18.95, 19.02, 239],
+      ];
+      const drag = (t) => {
+        if (t >= 4.75 && t < 8.35) {
+          const u = clamp((t - 4.82) / 3.46);
+          return [
+            mix(224, 898, 0.5 - 0.5 * Math.cos(2 * Math.PI * u)),
+            18 * Math.sin(2 * Math.PI * u) * Math.sin(Math.PI * u),
+          ];
+        }
+        if (t >= 10.7 && t < 12.22) {
+          const u = clamp((t - 10.76) / 1.4);
+          return [mix(898, 122, 0.5 - 0.5 * Math.cos(Math.PI * u)), -16 * Math.sin(Math.PI * u)];
+        }
+        if (t >= 14.1 && t < 18.6) {
+          const u = clamp((t - 14.16) / 4.38);
+          return [
+            mix(
+              224,
+              898,
+              0.5 -
+                0.5 * Math.cos(Math.PI * u) +
+                0.68 * Math.sin(Math.PI * u) * Math.sin(2 * Math.PI * u),
+            ),
+            14 * Math.sin(2 * Math.PI * u) * Math.sin(Math.PI * u),
+          ];
+        }
+        return null;
+      };
+      let down = false,
+        downX = 239,
+        clickDown = false,
+        clickX = 239,
+        orbDown = false;
+      for (let i = 0; i < COUNT; i++) {
+        for (let k = 1; k <= 2; k++) {
+          const t = (i - 1 + k / 2) / FPS,
+            ck = clicks.find(([a, b]) => t >= a && t < b),
+            dr = drag(t),
+            orb = t >= 12.68 && t < 13.48;
+          if (ck && !clickDown) {
+            finger('down', ck[2]);
+            clickDown = true;
+            clickX = ck[2];
+          } else if (!ck && clickDown) {
+            finger('up', clickX);
+            clickDown = false;
+          }
+          if (dr && !down) {
+            finger('down', dr[0]);
+            down = true;
+          }
+          if (dr) {
+            finger('move', dr[0], dr[1]);
+            downX = dr[0];
+          } else if (down) {
+            finger('up', downX);
+            down = false;
+          }
+          if (orb && !orbDown) {
+            finger('down', 1157);
+            orbDown = true;
+          } else if (!orb && orbDown) {
+            finger('up', 1157);
+            orbDown = false;
+          }
+          engine.step(1 / (2 * FPS));
+        }
+        poses.push(engine.pose);
+      }
+      engine.destroy();
+    }
+
+    function initCardBackdropGL() {
+      const gl = cardGL;
+      const vs = `#version 300 es\nvoid main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(v*2.-1.,0.,1.);}`;
+      const fs = `#version 300 es
+precision highp float;
+precision highp sampler2D;
+uniform sampler2D texA,texB,forestA,forestB;
+uniform vec2 style,scroll;
+uniform float progress,direction,phase,forestFrac,useForest;
+out vec4 color;
+vec3 sampleLayer(sampler2D img,vec2 uv,float scr,float st){
+  if(st<1.5&&useForest>.5){
+    return mix(textureLod(forestA,uv,0.).rgb,textureLod(forestB,uv,0.).rgb,forestFrac);
+  }
+  if(st<1.5){
+    float yPx=clamp(12.+uv.y*324.+sin(phase*2.)*18.,2.,348.);
+    return textureLod(img,vec2(uv.x,yPx/2048.),0.).rgb;
+  }
+  float yPx=scr+uv.y*776.;
+  float v=st>1.5&&st<2.5?clamp(yPx/2048.,.001,.999):fract(yPx/2048.);
+  return textureLod(img,vec2(uv.x,v),0.).rgb;
+}
+void main(){
+  vec2 uv=vec2(gl_FragCoord.x/1316.,1.-gl_FragCoord.y/776.);
+  vec3 c=sampleLayer(texA,uv,scroll.x,style.x);
+  if(progress>0.){
+    float u=uv.x-.5,v=uv.y-.5;
+    float wave=.5+direction*(v*.55+.42*u+.065*sin(5.2*u+phase));
+    c=mix(c,sampleLayer(texB,uv,scroll.y,style.y),smoothstep(-.22,.22,progress*1.65-.32-wave));
+  }
+  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+  color=vec4(c+grain/255.,1.);
+}`;
+      bgProg = gl.createProgram();
+      for (const [type, src] of [
+        [gl.VERTEX_SHADER, vs],
+        [gl.FRAGMENT_SHADER, fs],
+      ]) {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(sh));
+        gl.attachShader(bgProg, sh);
+        gl.deleteShader(sh);
+      }
+      gl.linkProgram(bgProg);
+      if (!gl.getProgramParameter(bgProg, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(bgProg));
+      gl.useProgram(bgProg);
+      ['texA', 'texB', 'forestA', 'forestB'].forEach((n, i) =>
+        gl.uniform1i(gl.getUniformLocation(bgProg, n), i),
+      );
+      gl.disable(gl.DITHER);
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      const mkTex = (wrapT) => {
+        const t = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrapT);
+        return t;
+      };
+      Object.values(presets).forEach((p) => {
+        p.tex = mkTex(p.name === 'Night' ? gl.REPEAT : gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, p.source);
+      });
+      const seed = new Uint8Array([10, 22, 14, 255]);
+      [forestTexA, forestTexB] = [0, 1].map(() => {
+        const t = mkTex(gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, seed);
+        return t;
+      });
+    }
+
+    async function setup(cfg = {}) {
+      hasForest = !!cfg.forestFrames;
+      forestFrames = cfg.forestFrames || 0;
+      forestFps = cfg.forestFps || 24;
+      layoutMode = cfg.layout || 'a';
+      themeMode = cfg.theme || 'dark';
+      if (cfg.subtitle) subtitleText = cfg.subtitle;
+      if (cfg.footer) footerText = cfg.footer;
+      if (cfg.repo !== undefined) repoText = cfg.repo;
+      const frame = document.querySelector('#demo').contentWindow;
+      await waitForReady(() => !!frame.__liquidGlass?.ready, 'demo');
+      const demo = frame.__liquidGlass,
+        doc = frame.document;
+      for (const name of ['Night', 'Type', 'Spectrum']) {
+        const btn = [...doc.querySelectorAll('#choices button')].find(
+          (b) => b.innerText.trim() === name,
+        );
+        if (!btn) throw Error('Missing backdrop: ' + name);
+        btn.click();
+        presets[name] = {
+          source: demo.state.source,
+          mode: demo.state.mode,
+          name,
+          style: 1 + Object.keys(presets).length,
+        };
+      }
+      rig = document.importNode(doc.querySelector('#stage'), true);
+      rig.querySelector('canvas').remove();
+      rig.id = 'rig';
+      cardWrap.append(rig);
+      await choreograph();
+      initCardBackdropGL();
+      film = createLiquidGlass(rig, {
+        actionButton: rig.querySelector('#compose'),
+        source: cardBg,
+        mode: 'dark',
+        transparent: true,
+        syncRect: true,
+        scrollWrap: false,
+        fixedSize: [1316, 254],
+      });
+      await waitForReady(() => film.ready, 'film');
+      const dbg = cardGL.getExtension('WEBGL_debug_renderer_info');
+      return {
+        renderer: dbg && cardGL.getParameter(dbg.UNMASKED_RENDERER_WEBGL),
+        hasForest,
+        forestFrames,
+        widthRange: [Math.min(...poses.map((p) => p.w)), Math.max(...poses.map((p) => p.w))],
+        leftPull: Math.min(...poses.map((p) => p.x)),
+        orbPeak: 93 + 24 * Math.max(...poses.map((p) => p.act)),
+        loopDeltaX: Math.abs(poses[COUNT - 1].x - poses[0].x),
+      };
+    }
+
+    function sceneState(i) {
+      const t = i / FPS,
+        f = [presets.Night, 48 + 39 * Math.sin(((2 * Math.PI * i) / COUNT) * 3 - 0.96), 0],
+        ty = [presets.Type, 18 + (t - 4.4) * 56, 1],
+        sp = [presets.Spectrum, 520 + 360 * ease(8.8, 14.0, t), 2];
+      for (const [when, a, b, dir] of [
+        [4.4, f, ty, 1],
+        [9.0, ty, sp, -1],
+        [13.8, sp, f, 1],
+      ]) {
+        if (t < when - 0.42) return { a, b: a, progress: 0, dir };
+        if (t < when + 0.42) return { a, b, progress: (t - when + 0.42) / 0.84, dir };
+      }
+      return { a: f, b: f, progress: 0, dir: 1 };
+    }
+    const forestPosAt = (t) =>
+      (((t < 8.5 ? t * forestFps : forestFrames - (20.0 - t) * forestFps) % forestFrames) +
+        forestFrames) %
+      forestFrames;
+    const ACTS = [
+      [0, 4.4, '#52d68a', '#189e52', '1× Tap Glide'],
+      [4.4, 9, '#e8b474', '#d97706', 'Light Mode  ·  Full-Bar Drag'],
+      [9, 13.8, '#6aa3ff', '#2563eb', 'Elastic Overscroll'],
+      [13.8, 20, '#52d68a', '#189e52', 'Slow Icon Refraction'],
+    ];
+    const GH_MARK = new Path2D(
+      'M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8',
+    );
+    const glowColor = (idx) =>
+      idx === 0
+        ? hasForest
+          ? [36, 92, 54, 0.24]
+          : [56, 70, 165, 0.24]
+        : idx === 1
+          ? [218, 206, 186, 0.14]
+          : [88, 114, 232, 0.22];
+
+    function drawFrameChrome(st, t) {
+      const isLight = themeMode === 'light',
+        { a, b, progress } = st,
+        [r, g, bl, al] = glowColor(a[2]).map((v, i) => mix(v, glowColor(b[2])[i], progress));
+      ctx.fillStyle = isLight ? '#fff' : '#09090c';
+      ctx.fillRect(0, 0, W, H);
+      const rad = ctx.createRadialGradient(
+          W * 0.5,
+          CARD_Y + CARD_H * 0.5,
+          80,
+          W * 0.5,
+          CARD_Y + CARD_H * 0.5,
+          650,
+        ),
+        rgb = `${r.toFixed(0)},${g.toFixed(0)},${bl.toFixed(0)}`;
+      rad.addColorStop(0, `rgba(${rgb},${(al * (isLight ? 0.22 : 1)).toFixed(3)})`);
+      rad.addColorStop(isLight ? 0.6 : 0.55, `rgba(${rgb},${(al * (isLight ? 0.05 : 0.3)).toFixed(3)})`);
+      rad.addColorStop(1, isLight ? 'rgba(255,255,255,0)' : 'rgba(9,9,12,0)');
+      ctx.fillStyle = rad;
+      ctx.fillRect(0, 0, W, H);
+
+      const putText = (txt, y, font, fill, ls = '0px') => {
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.letterSpacing = ls;
+        ctx.font = font;
+        ctx.fillStyle = fill;
+        ctx.fillText(txt, W * 0.5, y);
+        ctx.restore();
+      };
+      let tf = '#0b0c10';
+      if (!isLight) {
+        tf = ctx.createLinearGradient(0, 126, 0, 224);
+        tf.addColorStop(0, '#fff');
+        tf.addColorStop(1, '#cdd3e1');
+      }
+      putText(
+        'Liquid Glass',
+        174,
+        '680 108px -apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif',
+        tf,
+        '-3.8px',
+      );
+      putText(
+        subtitleText,
+        266,
+        '440 26px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif',
+        isLight ? '#5c6270' : '#8b92a4',
+        '-0.3px',
+      );
+
+      ctx.save();
+      ctx.shadowColor = isLight ? 'rgba(12,16,28,.16)' : 'rgba(0,0,0,.78)';
+      ctx.shadowBlur = isLight ? 62 : 84;
+      ctx.shadowOffsetY = isLight ? 24 : 30;
+      ctx.beginPath();
+      ctx.roundRect(CARD_X, CARD_Y, CARD_W, CARD_H, CARD_R);
+      ctx.fillStyle = isLight ? '#fff' : '#09090c';
+      ctx.fill();
+      if (isLight) {
+        ctx.shadowColor = 'rgba(12,16,28,.08)';
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 4;
+        ctx.fill();
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(CARD_X, CARD_Y, CARD_W, CARD_H, CARD_R);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(cardBg, CARD_X, CARD_Y, CARD_W, CARD_H);
+      ctx.drawImage(film.canvas, CARD_X, CARD_Y + BAR_TOP, CARD_W, 190);
+      if (!isLight) {
+        const rg = ctx.createLinearGradient(0, CARD_Y, 0, CARD_Y + CARD_H);
+        rg.addColorStop(0, 'rgba(255,255,255,.06)');
+        rg.addColorStop(0.08, 'rgba(255,255,255,0)');
+        rg.addColorStop(0.92, 'rgba(0,0,0,0)');
+        rg.addColorStop(1, 'rgba(0,0,0,.16)');
+        ctx.fillStyle = rg;
+        ctx.fillRect(CARD_X, CARD_Y, CARD_W, CARD_H);
+      }
+      ctx.restore();
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(CARD_X + 0.5, CARD_Y + 0.5, CARD_W - 1, CARD_H - 1, CARD_R);
+      let bs = 'rgba(12,16,28,.10)';
+      if (!isLight) {
+        bs = ctx.createLinearGradient(0, CARD_Y, 0, CARD_Y + CARD_H);
+        bs.addColorStop(0, 'rgba(255,255,255,.22)');
+        bs.addColorStop(0.5, 'rgba(255,255,255,.09)');
+        bs.addColorStop(1, 'rgba(255,255,255,.13)');
+      }
+      ctx.strokeStyle = bs;
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+      ctx.restore();
+
+      const pill = layoutMode === 'b';
+      if (pill)
+        ACTS.forEach(([s, e, dot, dotL, text], k) => {
+          const a =
+            t >= s && t < e
+              ? k === 3 && t > 19.55
+                ? clamp((20 - t) / 0.45)
+                : Math.min(k ? clamp((t - s) / 0.32) : 1, k < 3 ? clamp((e - t) / 0.32) : 1)
+              : k === 0 && t > 19.55
+                ? clamp((t - 19.55) / 0.45)
+                : 0;
+          if (a <= 0.005) return;
+          ctx.save();
+          ctx.globalAlpha = a;
+          ctx.letterSpacing = '-0.2px';
+          ctx.font = '530 21px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif';
+          const pw = Math.round(ctx.measureText(text).width + 70),
+            px = Math.round((W - pw) * 0.5);
+          ctx.beginPath();
+          ctx.roundRect(px, 1014, pw, 48, 24);
+          ctx.fillStyle = isLight ? 'rgba(13,14,18,.04)' : 'rgba(255,255,255,.055)';
+          ctx.fill();
+          ctx.strokeStyle = isLight ? 'rgba(13,14,18,.10)' : 'rgba(255,255,255,.11)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          const dc = isLight ? dotL : dot;
+          ctx.beginPath();
+          ctx.arc(px + 26, 1038, 4.5, 0, Math.PI * 2);
+          ctx.fillStyle = dc;
+          ctx.shadowColor = dc;
+          ctx.shadowBlur = isLight ? 5 : 11;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = isLight ? '#181a20' : '#d8dce8';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(text, px + 42, 1038.5);
+          ctx.restore();
+        });
+      putText(
+        'Real Snell refraction. RGB dispersion. iOS spring physics.',
+        pill ? 1126 : 1090,
+        `560 ${pill ? 28 : 29}px -apple-system,BlinkMacSystemFont,"SF Pro Display",sans-serif`,
+        isLight ? '#12141a' : '#eef1f7',
+        '-0.5px',
+      );
+      putText(
+        footerText,
+        pill ? 1176 : 1144,
+        `430 ${pill ? 21 : 22}px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif`,
+        isLight ? (pill ? '#7a808f' : '#727887') : pill ? '#737a8c' : '#7a8194',
+      );
+      if (repoText) {
+        const ghY = pill ? 1236 : 1218,
+          icon = pill ? 19 : 21,
+          gap = pill ? 8 : 9,
+          fill = isLight ? '#3a404d' : '#c6ccd8';
+        ctx.save();
+        ctx.font = `500 ${pill ? 20 : 22}px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif`;
+        ctx.letterSpacing = '-0.2px';
+        const startX = W * 0.5 - (icon + gap + ctx.measureText(repoText).width) * 0.5;
+        ctx.save();
+        ctx.translate(startX, ghY - icon * 0.5 - 0.5);
+        ctx.scale(icon / 16, icon / 16);
+        ctx.fillStyle = fill;
+        ctx.fill(GH_MARK);
+        ctx.restore();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = fill;
+        ctx.fillText(repoText, startX + icon + gap, ghY + 0.5);
+        ctx.restore();
+      }
+    }
+
+    async function capture(frame) {
+      const i = frame % COUNT,
+        t = i / FPS,
+        st = sceneState(i),
+        {
+          a: [pa, sa],
+          b: [pb, sb],
+          progress,
+          dir,
+        } = st;
+      let forestFrac = 0;
+      if (hasForest && (pa.style === 1 || (progress > 0 && pb.style === 1))) {
+        const fp = forestPosAt(t),
+          iA = Math.floor(fp) % forestFrames,
+          iB = (iA + 1) % forestFrames;
+        forestFrac = fp - Math.floor(fp);
+        if (iA !== forestIdxA) {
+          cardGL.activeTexture(cardGL.TEXTURE2);
+          cardGL.bindTexture(cardGL.TEXTURE_2D, forestTexA);
+          cardGL.texImage2D(
+            cardGL.TEXTURE_2D,
+            0,
+            cardGL.RGBA,
+            cardGL.RGBA,
+            cardGL.UNSIGNED_BYTE,
+            await getForestFrame(iA),
+          );
+          forestIdxA = iA;
+        }
+        if (iB !== forestIdxB) {
+          cardGL.activeTexture(cardGL.TEXTURE3);
+          cardGL.bindTexture(cardGL.TEXTURE_2D, forestTexB);
+          cardGL.texImage2D(
+            cardGL.TEXTURE_2D,
+            0,
+            cardGL.RGBA,
+            cardGL.RGBA,
+            cardGL.UNSIGNED_BYTE,
+            await getForestFrame(iB),
+          );
+          forestIdxB = iB;
+        }
+      }
+      const gl = cardGL,
+        loc = (n) => gl.getUniformLocation(bgProg, n);
+      gl.useProgram(bgProg);
+      gl.viewport(0, 0, BG_W, BG_H);
+      [pa.tex, pb.tex, forestTexA, forestTexB].forEach((tx, u) => {
+        gl.activeTexture(gl.TEXTURE0 + u);
+        gl.bindTexture(gl.TEXTURE_2D, tx);
+      });
+      gl.uniform2f(loc('style'), pa.style, pb.style);
+      gl.uniform2f(loc('scroll'), sa, sb);
+      gl.uniform1f(loc('progress'), progress);
+      gl.uniform1f(loc('direction'), dir);
+      gl.uniform1f(loc('phase'), (2 * Math.PI * i) / COUNT);
+      gl.uniform1f(loc('forestFrac'), forestFrac);
+      gl.uniform1f(loc('useForest'), hasForest ? 1 : 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      if (gl.isContextLost() || gl.getError()) throw Error('Backdrop WebGL error on frame ' + i);
+      film.setSource(cardBg, { mode: progress < 0.5 ? pa.mode : pb.mode, scrollY: 0 });
+      film.renderPose(poses[i]);
+      drawFrameChrome(st, t);
+      return new Uint8Array(ctx.getImageData(0, 0, W, H).data.buffer);
+    }
+
+    async function batch(begin, n) {
+      const parts = [];
+      for (let j = 0; j < n; j++) parts.push((await capture(begin + j)).slice());
+      const a = Object.assign(document.createElement('a'), {
+        href: URL.createObjectURL(new Blob(parts, { type: 'application/octet-stream' })),
+        download: `film-${begin}.rgba`,
+      });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    Object.assign(window, { setup, capture, batch, poses });
+  </script>
+</html>
